@@ -14,6 +14,14 @@ public interface IResolvedDependency
     Type DependencyType { get; }
 
     /// <summary>
+    /// Returns <c>false</c> if any cached provider node or resolved value has
+    /// been freed (<see cref="GodotObject.IsInstanceValid(GodotObject)"/> is
+    /// <c>false</c>). Used by transient dependencies to detect stale entries
+    /// that must be re-resolved.
+    /// </summary>
+    bool IsCacheValid();
+
+    /// <summary>
     /// Runs resolution for this dependency against the current scene tree.
     /// Compares the new provider to the previously cached provider.
     /// </summary>

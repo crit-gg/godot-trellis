@@ -28,6 +28,18 @@ public sealed class ResolvedDependency<T> : IResolvedDependency where T : class
     /// <inheritdoc />
     public Type DependencyType => typeof(T);
 
+    /// <inheritdoc />
+    public bool IsCacheValid()
+    {
+        if (Provider is not null && !GodotObject.IsInstanceValid(Provider))
+            return false;
+
+        if (Value is GodotObject value && !GodotObject.IsInstanceValid(value))
+            return false;
+
+        return true;
+    }
+
     /// <summary>
     /// Creates a new resolved dependency entry.
     /// </summary>

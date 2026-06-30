@@ -198,14 +198,36 @@ Collections collect all matches for the given strategy. No "multiple match" warn
 
 ## Optional Dependencies
 
-By default, a missing dependency throws `DependencyNotFoundException`. Set `Required = false` and use a nullable type for optional dependencies:
+Whether a dependency is required or optional is determined by the property's nullability. A non-nullable type is required and throws `DependencyNotFoundException` when no provider is found. Declare the property with a nullable type to make it optional:
 
 ```csharp
-[FromAncestor(Required = false)]
-public partial IEventBus? EventBus { get; }
+[FromAncestor]
+public partial ILogger Logger { get; }      // required — throws if missing
+
+[FromAncestor]
+public partial IEventBus? EventBus { get; } // optional — returns null if missing
 ```
 
-If no provider is found, the property returns `null` instead of throwing.
+If no provider is found, an optional property returns `null` instead of throwing.
+
+---
+
+## Caching Behavior
+
+By default, every resolved dependency is cached on first access and re-used on subsequent accesses; the cache clears automatically when the node exits the tree. Two options on any `[From*]` attribute change this per-property:
+
+```csharp
+// Never cache — re-resolves (walks the tree) on every access.
+[FromChild(DisableCache = true)]
+public partial IClock Clock { get; }
+
+// Cache, but re-resolve if the cached provider or value has been freed
+// (IsInstanceValid returns false).
+[FromGroup("enemies", Transient = true)]
+public partial ITarget? Target { get; }
+```
+
+Both default to `false`. When `DisableCache` is `true`, `Transient` is ignored — there is no cache entry to validate.
 
 ---
 

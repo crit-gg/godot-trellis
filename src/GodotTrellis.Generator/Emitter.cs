@@ -96,6 +96,13 @@ internal static class Emitter
         if (prop.UseSceneFilePath)
             parts.Add("useSceneFilePath: true");
 
+        // DisableCache takes precedence over Transient: when caching is off
+        // there is no cache entry for transient validation to act on.
+        if (prop.DisableCache)
+            parts.Add("cache: false");
+        else if (prop.Transient)
+            parts.Add("transient: true");
+
         return string.Join(", ", parts);
     }
 

@@ -42,17 +42,9 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true,
         description: "The [FromGroup] attribute requires a group name as a constructor argument, e.g. [FromGroup(\"services\")].");
 
-    /// <summary>
-    /// GTR004: Required = false on a non-nullable property type.
-    /// </summary>
-    public static readonly DiagnosticDescriptor OptionalButNotNullable = new(
-        id: "GTR004",
-        title: "Optional dependency must use nullable type",
-        messageFormat: "Property '{0}' is marked as optional (Required = false) but its type '{1}' is not nullable",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true,
-        description: "Properties with Required = false may return null, so the property type must be declared as nullable (e.g. ILogger? instead of ILogger).");
+    // GTR004 (OptionalButNotNullable) was retired: optionality is now derived
+    // directly from the property's nullability, so the mismatch it guarded
+    // against can no longer occur. The id is left unused to avoid renumbering.
 
     /// <summary>
     /// GTR005: Multiple [From*] attributes on the same property.

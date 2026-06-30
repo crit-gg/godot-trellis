@@ -29,6 +29,21 @@ public sealed class ResolvedCollection<T> : IResolvedDependency where T : class
     /// <inheritdoc />
     public Type DependencyType => typeof(T);
 
+    /// <inheritdoc />
+    public bool IsCacheValid()
+    {
+        foreach (var (value, provider) in _entries)
+        {
+            if (provider is not null && !GodotObject.IsInstanceValid(provider))
+                return false;
+
+            if (value is GodotObject godotValue && !GodotObject.IsInstanceValid(godotValue))
+                return false;
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// Creates a new resolved collection entry.
     /// </summary>

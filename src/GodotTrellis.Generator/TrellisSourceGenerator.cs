@@ -214,10 +214,11 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
         }
 
         // Extract attribute parameters.
-        var required = GetNamedArgBool(primaryAttr, "Required") ?? true;
         var groupName = GetConstructorArgString(primaryAttr, 0);
         var deep = GetNamedArgBool(primaryAttr, "Deep") ?? false;
         var useSceneFilePath = GetNamedArgBool(primaryAttr, "UseSceneFilePath") ?? false;
+        var disableCache = GetNamedArgBool(primaryAttr, "DisableCache") ?? false;
+        var transient = GetNamedArgBool(primaryAttr, "Transient") ?? false;
 
         // GTR003: FromGroup must have a group name.
         if (primaryStrategy == ResolveStrategyModel.Group && string.IsNullOrEmpty(groupName))
@@ -230,22 +231,11 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
             hasErrors = true;
         }
 
-        // Type analysis.
+        // Type analysis. Nullability is the source of truth for optionality:
+        // a nullable property type resolves to null when no provider is found,
+        // a non-nullable type throws.
         var propertyType = propSymbol.Type;
-        var isNullable = propertyType.NullableAnnotation == NullableAnnotation.Annotated;
-        var isOptional = !required;
-
-        // GTR004: Optional but not nullable.
-        if (isOptional && !isNullable)
-        {
-            diagnostics ??= new List<Diagnostic>();
-            diagnostics.Add(Diagnostic.Create(
-                DiagnosticDescriptors.OptionalButNotNullable,
-                location,
-                propSymbol.Name,
-                propertyType.ToDisplayString()));
-            hasErrors = true;
-        }
+        var isOptional = propertyType.NullableAnnotation == NullableAnnotation.Annotated;
 
         // Detect IEnumerable<T> / IReadOnlyList<T>.
         string? collectionElementTypeName = null;
@@ -279,6 +269,8 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
             groupName: groupName,
             deep: deep,
             useSceneFilePath: useSceneFilePath,
+            disableCache: disableCache,
+            transient: transient,
             accessModifier: propertyAccessibility);
 
         return new PropertyInfo(

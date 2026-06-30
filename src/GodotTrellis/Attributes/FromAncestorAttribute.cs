@@ -14,7 +14,7 @@ namespace GodotTrellis;
 /// [FromAncestor]
 /// public partial ILogger Logger { get; }
 ///
-/// [FromAncestor(Required = false)]
+/// [FromAncestor]
 /// public partial IEventBus? EventBus { get; }
 ///
 /// [FromAncestor]

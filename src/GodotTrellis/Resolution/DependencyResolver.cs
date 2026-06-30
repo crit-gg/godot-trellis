@@ -52,22 +52,21 @@ public sealed class DependencyResolver
         ResolveStrategy strategy,
         string? groupName = null,
         bool deep = false,
-        bool useSceneFilePath = false) where T : class
+        bool useSceneFilePath = false,
+        bool cache = true,
+        bool transient = false) where T : class
     {
         EnsureSubscribed();
 
         if (TryGetOverride<T>(out var overrideValue))
             return overrideValue;
 
-        if (!_dirty && _entries.TryGetValue(typeof(T), out var existing))
-        {
-            var cached = (ResolvedDependency<T>)existing;
-            Log($"Cache hit: {typeof(T).Name} on {_owner.Name}");
-            return cached.Value;
-        }
+        if (cache && !_dirty && TryGetCached<T>(typeof(T), transient, out var cachedValue))
+            return cachedValue;
 
         var (value, provider) = RunResolution<T>(strategy, groupName, deep, useSceneFilePath);
-        CacheEntry(value, provider, strategy, groupName, deep, useSceneFilePath);
+        if (cache)
+            CacheEntry(value, provider, strategy, groupName, deep, useSceneFilePath);
         return value;
     }
 
@@ -78,19 +77,17 @@ public sealed class DependencyResolver
         ResolveStrategy strategy,
         string? groupName = null,
         bool deep = false,
-        bool useSceneFilePath = false) where T : class
+        bool useSceneFilePath = false,
+        bool cache = true,
+        bool transient = false) where T : class
     {
         EnsureSubscribed();
 
         if (TryGetOverride<T>(out var overrideValue))
             return overrideValue;
 
-        if (!_dirty && _entries.TryGetValue(typeof(T), out var existing))
-        {
-            var cached = (ResolvedDependency<T>)existing;
-            Log($"Cache hit: {typeof(T).Name} on {_owner.Name}");
-            return cached.Value;
-        }
+        if (cache && !_dirty && TryGetCached<T>(typeof(T), transient, out var cachedValue))
+            return cachedValue;
 
         var result = TryRunResolution<T>(strategy, groupName, deep, useSceneFilePath);
         if (result is null)
@@ -100,7 +97,8 @@ public sealed class DependencyResolver
         }
 
         var (value, provider) = result.Value;
-        CacheEntry(value, provider, strategy, groupName, deep, useSceneFilePath);
+        if (cache)
+            CacheEntry(value, provider, strategy, groupName, deep, useSceneFilePath);
         return value;
     }
 
@@ -111,21 +109,32 @@ public sealed class DependencyResolver
         ResolveStrategy strategy,
         string? groupName = null,
         bool deep = false,
-        bool useSceneFilePath = false) where T : class
+        bool useSceneFilePath = false,
+        bool cache = true,
+        bool transient = false) where T : class
     {
         EnsureSubscribed();
 
         // Overrides not supported for collections — resolve normally.
 
-        if (!_dirty && _entries.TryGetValue(typeof(IEnumerable<T>), out var existing))
+        var cacheKey = typeof(IEnumerable<T>);
+        if (cache && !_dirty && _entries.TryGetValue(cacheKey, out var existing))
         {
             var cached = (ResolvedCollection<T>)existing;
-            Log($"Cache hit (collection): {typeof(T).Name} on {_owner.Name}");
-            return cached.Values;
+            if (!transient || existing.IsCacheValid())
+            {
+                Log($"Cache hit (collection): {typeof(T).Name} on {_owner.Name}");
+                return cached.Values;
+            }
+
+            Log($"Transient cache invalidated (collection): {typeof(T).Name} on {_owner.Name}");
+            existing.UnsubscribeFromProvider();
+            _entries.Remove(cacheKey);
         }
 
         var entries = RunCollectionResolution<T>(strategy, groupName, deep, useSceneFilePath);
-        CacheCollectionEntry(entries, strategy, groupName, deep, useSceneFilePath);
+        if (cache)
+            CacheCollectionEntry(entries, strategy, groupName, deep, useSceneFilePath);
         return entries.Select(e => e.value).ToList();
     }
 
@@ -637,6 +646,32 @@ public sealed class DependencyResolver
         {
             value = direct;
             return true;
+        }
+
+        value = default!;
+        return false;
+    }
+
+    /// <summary>
+    /// Attempts to return a cached single-value dependency. When
+    /// <paramref name="transient"/> is <c>true</c>, a cached entry whose
+    /// provider or value has been freed is evicted and treated as a miss.
+    /// </summary>
+    private bool TryGetCached<T>(Type cacheKey, bool transient, out T value) where T : class
+    {
+        if (_entries.TryGetValue(cacheKey, out var existing))
+        {
+            var cached = (ResolvedDependency<T>)existing;
+            if (!transient || existing.IsCacheValid())
+            {
+                Log($"Cache hit: {typeof(T).Name} on {_owner.Name}");
+                value = cached.Value;
+                return true;
+            }
+
+            Log($"Transient cache invalidated: {typeof(T).Name} on {_owner.Name}");
+            existing.UnsubscribeFromProvider();
+            _entries.Remove(cacheKey);
         }
 
         value = default!;

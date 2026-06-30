@@ -449,6 +449,119 @@ public class DependencyResolverTests(GodotHeadlessFixture godot)
             resolver.Resolve<ITestService>(ResolveStrategy.Ancestor));
     }
 
+    [Fact]
+    public void Resolve_WithCacheDisabled_ReResolvesOnEveryAccess()
+    {
+        WithTestRoot(testRoot =>
+        {
+            var provider = new TestProviderNode();
+            provider.SetValue(new TestService("v1"));
+            testRoot.AddChild(provider);
+
+            var owner = new Node();
+            provider.AddChild(owner);
+
+            var resolver = new DependencyResolver(owner);
+
+            var first = resolver.Resolve<ITestService>(ResolveStrategy.Ancestor, cache: false);
+
+            provider.SetValue(new TestService("v2"));
+            var second = resolver.Resolve<ITestService>(ResolveStrategy.Ancestor, cache: false);
+
+            Assert.Equal("v1", ((TestService)first).Id);
+            Assert.Equal("v2", ((TestService)second).Id);
+            Assert.Equal(2, provider.ValueCallCount);
+        });
+    }
+
+    [Fact]
+    public void Resolve_Transient_ReturnsCachedValueWhileProviderValid()
+    {
+        WithTestRoot(testRoot =>
+        {
+            var owner = new Node();
+            testRoot.AddChild(owner);
+
+            var provider = new TestProviderNode();
+            provider.SetValue(new TestService("v1"));
+            owner.AddChild(provider);
+
+            var resolver = new DependencyResolver(owner);
+
+            var first = resolver.Resolve<ITestService>(ResolveStrategy.Child, transient: true);
+            var second = resolver.Resolve<ITestService>(ResolveStrategy.Child, transient: true);
+
+            Assert.Same(first, second);
+            Assert.Equal(1, provider.ValueCallCount);
+        });
+    }
+
+    [Fact]
+    public void Resolve_Transient_ReResolvesWhenCachedProviderFreed()
+    {
+        WithTestRoot(testRoot =>
+        {
+            var owner = new Node();
+            testRoot.AddChild(owner);
+
+            var first = new TestProviderNode();
+            first.SetValue(new TestService("first"));
+            owner.AddChild(first);
+
+            var resolver = new DependencyResolver(owner);
+
+            var resolved1 = resolver.Resolve<ITestService>(ResolveStrategy.Child, transient: true);
+            Assert.Same(first.Current, resolved1);
+
+            // Free the cached provider, then add a replacement.
+            owner.RemoveChild(first);
+            first.Free();
+
+            var second = new TestProviderNode();
+            second.SetValue(new TestService("second"));
+            owner.AddChild(second);
+
+            var resolved2 = resolver.Resolve<ITestService>(ResolveStrategy.Child, transient: true);
+
+            Assert.Same(second.Current, resolved2);
+            Assert.NotSame(resolved1, resolved2);
+        });
+    }
+
+    [Fact]
+    public void ResolveAll_Transient_ReResolvesWhenAnyCachedProviderFreed()
+    {
+        WithTestRoot(testRoot =>
+        {
+            var owner = new Node();
+            testRoot.AddChild(owner);
+
+            var a = new TestProviderNode();
+            a.SetValue(new TestService("a"));
+            owner.AddChild(a);
+
+            var resolver = new DependencyResolver(owner);
+
+            var first = resolver.ResolveAll<ITestService>(ResolveStrategy.Child, transient: true);
+            Assert.Single(first);
+
+            owner.RemoveChild(a);
+            a.Free();
+
+            var b = new TestProviderNode();
+            b.SetValue(new TestService("b"));
+            owner.AddChild(b);
+
+            var c = new TestProviderNode();
+            c.SetValue(new TestService("c"));
+            owner.AddChild(c);
+
+            var second = resolver.ResolveAll<ITestService>(ResolveStrategy.Child, transient: true);
+
+            Assert.Equal(2, second.Count);
+        });
+    }
+
     private void WithTestRoot(Action<Node> testBody)
     {
         var testRoot = new Node
