@@ -1,4 +1,5 @@
 ﻿using Godot;
+using twodog.fixture;
 using twodog.xunit;
 
 namespace GodotTrellis.Tests;
