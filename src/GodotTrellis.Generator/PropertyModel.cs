@@ -8,8 +8,20 @@ internal sealed class PropertyModel
     /// <summary>The property name.</summary>
     public string PropertyName { get; }
 
-    /// <summary>The fully qualified type name of the property.</summary>
+    /// <summary>
+    /// The fully qualified type name of the property, including nullable
+    /// reference type annotations. This is what the implementing partial
+    /// declaration must repeat verbatim, any difference produces CS9256.
+    /// </summary>
     public string TypeName { get; }
+
+    /// <summary>
+    /// The fully qualified type name with the outer nullable annotation
+    /// removed, used as the type argument to <c>Resolve</c> /
+    /// <c>ResolveOptional</c> so it satisfies their <c>where T : class</c>
+    /// constraint.
+    /// </summary>
+    public string ResolveTypeName { get; }
 
     /// <summary>
     /// For collection properties (IEnumerable&lt;T&gt;), the inner type name.
@@ -26,12 +38,6 @@ internal sealed class PropertyModel
     /// provider is found; required (non-nullable) properties throw.
     /// </summary>
     public bool IsOptional { get; }
-
-    /// <summary>
-    /// For optional properties, the non-nullable type name used for ResolveOptional&lt;T&gt;.
-    /// Null for required properties.
-    /// </summary>
-    public string? OptionalResolveTypeName { get; }
 
     /// <summary>The resolution strategy.</summary>
     public ResolveStrategyModel Strategy { get; }
@@ -54,34 +60,39 @@ internal sealed class PropertyModel
     /// </summary>
     public bool Transient { get; }
 
-    /// <summary> The access modifier (public, internal, etc.) of the property. </summary>
-    public string AccessModifier { get; }
+    /// <summary>
+    /// The modifiers written on the defining declaration, minus <c>partial</c>
+    /// (for example <c>public override</c>). Both parts of a partial property
+    /// must carry the same <c>virtual</c>/<c>override</c>/<c>sealed</c>/<c>new</c>
+    /// combination or the compiler reports CS8800.
+    /// </summary>
+    public string Modifiers { get; }
 
     public PropertyModel(
         string propertyName,
         string typeName,
+        string resolveTypeName,
         string? collectionElementTypeName,
         bool isOptional,
-        string? optionalResolveTypeName,
         ResolveStrategyModel strategy,
         string? groupName,
         bool deep,
         bool useSceneFilePath,
         bool disableCache,
         bool transient,
-        string accessModifier)
+        string modifiers)
     {
         PropertyName = propertyName;
         TypeName = typeName;
+        ResolveTypeName = resolveTypeName;
         CollectionElementTypeName = collectionElementTypeName;
         IsOptional = isOptional;
-        OptionalResolveTypeName = optionalResolveTypeName;
         Strategy = strategy;
         GroupName = groupName;
         Deep = deep;
         UseSceneFilePath = useSceneFilePath;
         DisableCache = disableCache;
         Transient = transient;
-        AccessModifier = accessModifier;
+        Modifiers = modifiers;
     }
 }

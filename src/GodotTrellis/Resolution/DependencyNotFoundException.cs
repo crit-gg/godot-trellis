@@ -20,6 +20,12 @@ public sealed class DependencyNotFoundException : InvalidOperationException
     /// </summary>
     public ResolveStrategy Strategy { get; }
 
+    /// <summary>
+    /// Creates an exception describing a failed resolution.
+    /// </summary>
+    /// <param name="ownerType">The node type that attempted the resolution.</param>
+    /// <param name="dependencyType">The dependency type that could not be found.</param>
+    /// <param name="strategy">The resolution strategy that was used.</param>
     public DependencyNotFoundException(
         Type ownerType,
         Type dependencyType,

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -14,6 +15,16 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
     private const string FromChildAttributeMetadataName = "GodotTrellis.FromChildAttribute";
     private const string FromSiblingAttributeMetadataName = "GodotTrellis.FromSiblingAttribute";
     private const string GodotNodeMetadataName = "Godot.Node";
+
+    /// <summary>
+    /// Fully qualified display format that keeps nullable reference type
+    /// annotations. <see cref="SymbolDisplayFormat.FullyQualifiedFormat"/>
+    /// drops them, which makes the generated partial declaration differ from
+    /// the user's and produces CS9256.
+    /// </summary>
+    private static readonly SymbolDisplayFormat DeclaredTypeFormat =
+        SymbolDisplayFormat.FullyQualifiedFormat.AddMiscellaneousOptions(
+            SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -66,7 +77,7 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
             // Group valid properties by class and emit source.
             var groups = properties
                 .Where(p => !p.HasErrors)
-                .GroupBy(p => (p.ClassName, p.Namespace));
+                .GroupBy(p => p.TypeKey, StringComparer.Ordinal);
 
             foreach (var group in groups)
             {
@@ -74,17 +85,15 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
                 var propModels = group.Select(p => p.Property).ToList();
 
                 var model = new ClassModel(
-                    first.ClassName,
+                    first.TypeDeclaration,
+                    first.ContainingTypeDeclarations,
                     first.Namespace,
-                    first.Accessibility,
+                    first.EmitResolver,
                     propModels);
 
                 var source = Emitter.Emit(model);
-                var hintName = model.Namespace is not null
-                    ? $"{model.Namespace}.{model.ClassName}.g.cs"
-                    : $"{model.ClassName}.g.cs";
 
-                spc.AddSource(hintName, source);
+                spc.AddSource($"{ToHintName(first.TypeKey)}.g.cs", source);
             }
         });
     }
@@ -231,50 +240,224 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
             hasErrors = true;
         }
 
+        // GTR006: every enclosing type must be partial too, otherwise the
+        // generated nesting collides with the user's declaration (CS0260).
+        foreach (var enclosing in EnumerateContainingTypes(containingType))
+        {
+            if (IsPartialType(enclosing))
+                continue;
+
+            diagnostics ??= new List<Diagnostic>();
+            diagnostics.Add(Diagnostic.Create(
+                DiagnosticDescriptors.NonPartialContainingType,
+                location,
+                enclosing.Name,
+                propSymbol.Name));
+            hasErrors = true;
+        }
+
         // Type analysis. Nullability is the source of truth for optionality:
         // a nullable property type resolves to null when no provider is found,
         // a non-nullable type throws.
         var propertyType = propSymbol.Type;
         var isOptional = propertyType.NullableAnnotation == NullableAnnotation.Annotated;
 
+        // The declared type is repeated verbatim, annotations included, so the
+        // implementing declaration matches the defining one (CS9256/CS8603).
+        var typeName = propertyType.ToDisplayString(DeclaredTypeFormat);
+
+        // Resolve<T>/ResolveOptional<T> are constrained to `where T : class`,
+        // so the type argument must never carry the nullable annotation.
+        var resolveTypeName = NonNullableDisplayString(propertyType);
+
         // Detect IEnumerable<T> / IReadOnlyList<T>.
         string? collectionElementTypeName = null;
-        var typeName = propertyType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        var optionalResolveTypeName = isOptional
-            ? propertyType.WithNullableAnnotation(NullableAnnotation.NotAnnotated)
-                .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
-            : null;
-
         if (IsCollectionType(propertyType, out var elementType))
-        {
-            collectionElementTypeName = elementType!.ToDisplayString(
-                SymbolDisplayFormat.FullyQualifiedFormat);
-        }
+            collectionElementTypeName = NonNullableDisplayString(elementType!);
 
         // Containing class info.
-        var className = containingType.Name;
         var ns = containingType.ContainingNamespace?.IsGlobalNamespace == true
             ? null
             : containingType.ContainingNamespace?.ToDisplayString();
-        var accessibility = AccessibilityToString(containingType.DeclaredAccessibility);
-        var propertyAccessibility = AccessibilityToString(propSymbol.DeclaredAccessibility);
 
         var propModel = new PropertyModel(
             propertyName: propSymbol.Name,
             typeName: typeName,
+            resolveTypeName: resolveTypeName,
             collectionElementTypeName: collectionElementTypeName,
             isOptional: isOptional,
-            optionalResolveTypeName: optionalResolveTypeName,
             strategy: primaryStrategy,
             groupName: groupName,
             deep: deep,
             useSceneFilePath: useSceneFilePath,
             disableCache: disableCache,
             transient: transient,
-            accessModifier: propertyAccessibility);
+            modifiers: BuildPropertyModifiers(declarations, propSymbol));
 
         return new PropertyInfo(
-            className, ns, accessibility, propModel, diagnostics, hasErrors);
+            typeKey: containingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+            typeDeclaration: BuildTypeDeclaration(containingType),
+            containingTypeDeclarations: BuildContainingTypeDeclarations(containingType),
+            ns: ns,
+            emitResolver: !HasInheritedResolver(containingType, symbols),
+            property: propModel,
+            diagnostics: diagnostics,
+            hasErrors: hasErrors);
+    }
+
+    private static string NonNullableDisplayString(ITypeSymbol type)
+    {
+        return type
+            .WithNullableAnnotation(NullableAnnotation.NotAnnotated)
+            .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+    }
+
+    /// <summary>
+    /// Copies the modifiers the user wrote (minus <c>partial</c>) onto the
+    /// implementing declaration. Both parts must carry the same
+    /// <c>virtual</c>/<c>override</c>/<c>sealed</c>/<c>new</c> combination
+    /// (CS8800), and <c>new</c> is what silences CS0108 when the property
+    /// intentionally hides a base member.
+    /// </summary>
+    private static string BuildPropertyModifiers(
+        List<PropertyDeclarationSyntax> declarations,
+        IPropertySymbol propSymbol)
+    {
+        if (declarations.Count == 0)
+            return AccessibilityToString(propSymbol.DeclaredAccessibility);
+
+        var modifiers = new List<string>();
+
+        foreach (var modifier in declarations[0].Modifiers)
+        {
+            if (!modifier.IsKind(SyntaxKind.PartialKeyword))
+                modifiers.Add(modifier.ValueText);
+        }
+
+        return modifiers.Count == 0
+            ? AccessibilityToString(propSymbol.DeclaredAccessibility)
+            : string.Join(" ", modifiers);
+    }
+
+    /// <summary>
+    /// Whether a base class already exposes a <c>GDTrellis</c> member visible
+    /// from <paramref name="type"/>, either because it was compiled with this
+    /// generator or because it is another source class in this compilation
+    /// that will get one. Redeclaring it would hide the inherited member
+    /// (CS0108) and give the hierarchy two independent caches.
+    /// </summary>
+    private static bool HasInheritedResolver(INamedTypeSymbol type, SymbolLookup symbols)
+    {
+        for (var baseType = type.BaseType; baseType is not null; baseType = baseType.BaseType)
+        {
+            var definition = baseType.OriginalDefinition;
+
+            foreach (var member in definition.GetMembers(Emitter.ResolverPropertyName))
+            {
+                if (symbols.Compilation.IsSymbolAccessibleWithin(member, type))
+                    return true;
+            }
+
+            if (definition.DeclaringSyntaxReferences.Length > 0 &&
+                DeclaresTrellisProperty(definition, symbols))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool DeclaresTrellisProperty(INamedTypeSymbol type, SymbolLookup symbols)
+    {
+        foreach (var member in type.GetMembers())
+        {
+            if (member is not IPropertySymbol property)
+                continue;
+
+            foreach (var attrData in property.GetAttributes())
+            {
+                if (TryGetStrategy(attrData.AttributeClass, symbols, out _))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string BuildTypeDeclaration(INamedTypeSymbol type)
+    {
+        var accessibility = AccessibilityToString(type.DeclaredAccessibility);
+        return $"{accessibility} partial {TypeKeyword(type)} {NameWithTypeParameters(type)}";
+    }
+
+    private static List<string> BuildContainingTypeDeclarations(INamedTypeSymbol type)
+    {
+        var declarations = new List<string>();
+
+        foreach (var enclosing in EnumerateContainingTypes(type))
+            declarations.Insert(0, BuildTypeDeclaration(enclosing));
+
+        return declarations;
+    }
+
+    /// <summary>Enumerates enclosing types innermost first.</summary>
+    private static IEnumerable<INamedTypeSymbol> EnumerateContainingTypes(INamedTypeSymbol type)
+    {
+        for (var enclosing = type.ContainingType; enclosing is not null; enclosing = enclosing.ContainingType)
+            yield return enclosing;
+    }
+
+    private static bool IsPartialType(INamedTypeSymbol type)
+    {
+        foreach (var syntaxRef in type.DeclaringSyntaxReferences)
+        {
+            if (syntaxRef.GetSyntax() is TypeDeclarationSyntax declaration &&
+                declaration.Modifiers.Any(SyntaxKind.PartialKeyword))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string TypeKeyword(INamedTypeSymbol type)
+    {
+        return type.TypeKind switch
+        {
+            TypeKind.Struct => type.IsRecord ? "record struct" : "struct",
+            TypeKind.Interface => "interface",
+            _ => type.IsRecord ? "record" : "class",
+        };
+    }
+
+    private static string NameWithTypeParameters(INamedTypeSymbol type)
+    {
+        var name = Emitter.EscapeIdentifier(type.Name);
+
+        if (type.TypeParameters.Length == 0)
+            return name;
+
+        var typeParameters = type.TypeParameters.Select(p => Emitter.EscapeIdentifier(p.Name));
+        return $"{name}<{string.Join(", ", typeParameters)}>";
+    }
+
+    /// <summary>
+    /// Turns a fully qualified type name into a stable, filesystem-safe hint name.
+    /// </summary>
+    private static string ToHintName(string typeKey)
+    {
+        var name = typeKey.StartsWith("global::", StringComparison.Ordinal)
+            ? typeKey.Substring("global::".Length)
+            : typeKey;
+
+        var builder = new StringBuilder(name.Length);
+
+        foreach (var c in name)
+            builder.Append(char.IsLetterOrDigit(c) || c == '.' || c == '_' ? c : '_');
+
+        return builder.ToString();
     }
 
     private static List<PropertyDeclarationSyntax> GetPropertyDeclarations(
@@ -433,24 +616,32 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
     /// </summary>
     internal sealed class PropertyInfo
     {
-        public string ClassName { get; }
+        /// <summary>Fully qualified name of the containing type, used to group properties.</summary>
+        public string TypeKey { get; }
+
+        public string TypeDeclaration { get; }
+        public List<string> ContainingTypeDeclarations { get; }
         public string? Namespace { get; }
-        public string Accessibility { get; }
+        public bool EmitResolver { get; }
         public PropertyModel Property { get; }
         public List<Diagnostic>? Diagnostics { get; }
         public bool HasErrors { get; }
 
         public PropertyInfo(
-            string className,
+            string typeKey,
+            string typeDeclaration,
+            List<string> containingTypeDeclarations,
             string? ns,
-            string accessibility,
+            bool emitResolver,
             PropertyModel property,
             List<Diagnostic>? diagnostics,
             bool hasErrors)
         {
-            ClassName = className;
+            TypeKey = typeKey;
+            TypeDeclaration = typeDeclaration;
+            ContainingTypeDeclarations = containingTypeDeclarations;
             Namespace = ns;
-            Accessibility = accessibility;
+            EmitResolver = emitResolver;
             Property = property;
             Diagnostics = diagnostics;
             HasErrors = hasErrors;
@@ -459,6 +650,7 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
 
     private readonly struct SymbolLookup
     {
+        public Compilation Compilation { get; }
         public INamedTypeSymbol? FromAncestorAttribute { get; }
         public INamedTypeSymbol? FromOwnerAttribute { get; }
         public INamedTypeSymbol? FromGroupAttribute { get; }
@@ -467,6 +659,7 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
         public INamedTypeSymbol? GodotNode { get; }
 
         public SymbolLookup(
+            Compilation compilation,
             INamedTypeSymbol? fromAncestorAttribute,
             INamedTypeSymbol? fromOwnerAttribute,
             INamedTypeSymbol? fromGroupAttribute,
@@ -474,6 +667,7 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
             INamedTypeSymbol? fromSiblingAttribute,
             INamedTypeSymbol? godotNode)
         {
+            Compilation = compilation;
             FromAncestorAttribute = fromAncestorAttribute;
             FromOwnerAttribute = fromOwnerAttribute;
             FromGroupAttribute = fromGroupAttribute;
@@ -485,6 +679,7 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
         public static SymbolLookup Create(Compilation compilation)
         {
             return new SymbolLookup(
+                compilation,
                 compilation.GetTypeByMetadataName(FromAncestorAttributeMetadataName),
                 compilation.GetTypeByMetadataName(FromOwnerAttributeMetadataName),
                 compilation.GetTypeByMetadataName(FromGroupAttributeMetadataName),

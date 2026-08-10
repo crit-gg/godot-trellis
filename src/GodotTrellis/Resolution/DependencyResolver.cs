@@ -40,6 +40,12 @@ public sealed class DependencyResolver
     /// </summary>
     public static Action<string>? Logger;
 
+    /// <summary>
+    /// Creates a resolver for a single node. Generated code creates one of
+    /// these per node hierarchy, there is rarely a reason to do so by hand
+    /// outside tests.
+    /// </summary>
+    /// <param name="owner">The node dependencies are resolved relative to.</param>
     public DependencyResolver(Node owner)
     {
         _owner = owner;

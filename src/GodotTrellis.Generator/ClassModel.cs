@@ -5,27 +5,42 @@ namespace GodotTrellis.Generator;
 /// </summary>
 internal sealed class ClassModel
 {
-    /// <summary>The class name.</summary>
-    public string ClassName { get; }
+    /// <summary>
+    /// The declaration header for the class the properties live on, for
+    /// example <c>public partial class Spawner</c>.
+    /// </summary>
+    public string TypeDeclaration { get; }
+
+    /// <summary>
+    /// Declaration headers for the enclosing types, outermost first. Empty for
+    /// a top-level type.
+    /// </summary>
+    public IReadOnlyList<string> ContainingTypeDeclarations { get; }
 
     /// <summary>The namespace, or null if in global namespace.</summary>
     public string? Namespace { get; }
 
-    /// <summary>The accessibility modifier (public, internal, etc.).</summary>
-    public string Accessibility { get; }
+    /// <summary>
+    /// Whether to emit the <c>GDTrellis</c> resolver. False when a base class
+    /// already exposes an accessible one, in which case redeclaring it would
+    /// hide the inherited member (CS0108) and split the resolution cache in two.
+    /// </summary>
+    public bool EmitResolver { get; }
 
     /// <summary>All attributed properties on this class.</summary>
     public List<PropertyModel> Properties { get; }
 
     public ClassModel(
-        string className,
+        string typeDeclaration,
+        IReadOnlyList<string> containingTypeDeclarations,
         string? ns,
-        string accessibility,
+        bool emitResolver,
         List<PropertyModel> properties)
     {
-        ClassName = className;
+        TypeDeclaration = typeDeclaration;
+        ContainingTypeDeclarations = containingTypeDeclarations;
         Namespace = ns;
-        Accessibility = accessibility;
+        EmitResolver = emitResolver;
         Properties = properties;
     }
 }

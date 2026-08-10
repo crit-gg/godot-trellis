@@ -57,4 +57,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "Each property should have exactly one resolution attribute. Generation is skipped for properties with multiple [From*] attributes.");
+
+    /// <summary>
+    /// GTR006: [From*] property on a nested class whose enclosing type is not partial.
+    /// </summary>
+    public static readonly DiagnosticDescriptor NonPartialContainingType = new(
+        id: "GTR006",
+        title: "Enclosing type must be partial",
+        messageFormat: "Type '{0}' must be declared as partial because it encloses the class declaring '{1}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The generated implementation is emitted inside the same type nesting as the declaring class, so every enclosing type must also be declared as partial.");
 }
