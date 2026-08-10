@@ -9,13 +9,15 @@ namespace GodotTrellis;
 /// <c>true</c> for a recursive depth-first search of all descendants.
 /// </para>
 /// <para>
-/// When the property type is <see cref="IEnumerable{T}"/>, collects all
+/// When the type is <see cref="IEnumerable{T}"/>, collects all
 /// matching children (or descendants if <see cref="Deep"/> is <c>true</c>).
 /// </para>
 /// <para>
 /// <b>Cache behavior:</b> resolved values are cached on first access. If
 /// child nodes are added or removed dynamically after initial resolution,
-/// call <c>Deps.Invalidate()</c> to force resolution.
+/// declare the member as a method with a <c>bool</c> parameter and pass
+/// <c>true</c> to re-walk the tree, or call <c>GDTrellis.Invalidate()</c> to
+/// clear everything.
 /// </para>
 /// </summary>
 /// <example>
@@ -25,9 +27,12 @@ namespace GodotTrellis;
 ///
 /// [FromChild(Deep = true)]
 /// public partial IEnumerable&lt;InteractableComponent&gt; Interactables { get; }
+///
+/// [FromChild(Deep = true)]
+/// public partial IEnumerable&lt;InteractableComponent&gt; GetInteractables(bool ignoreCache);
 /// </code>
 /// </example>
-[AttributeUsage(AttributeTargets.Property)]
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Method)]
 public sealed class FromChildAttribute : FromAttribute
 {
     /// <summary>

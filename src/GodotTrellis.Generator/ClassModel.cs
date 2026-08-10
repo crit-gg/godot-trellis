@@ -27,20 +27,20 @@ internal sealed class ClassModel
     /// </summary>
     public bool EmitResolver { get; }
 
-    /// <summary>All attributed properties on this class.</summary>
-    public List<PropertyModel> Properties { get; }
+    /// <summary>All attributed properties and methods on this class.</summary>
+    public List<MemberModel> Members { get; }
 
     public ClassModel(
         string typeDeclaration,
         IReadOnlyList<string> containingTypeDeclarations,
         string? ns,
         bool emitResolver,
-        List<PropertyModel> properties)
+        List<MemberModel> members)
     {
         TypeDeclaration = typeDeclaration;
         ContainingTypeDeclarations = containingTypeDeclarations;
         Namespace = ns;
         EmitResolver = emitResolver;
-        Properties = properties;
+        Members = members;
     }
 }

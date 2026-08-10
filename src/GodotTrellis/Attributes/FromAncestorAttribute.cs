@@ -5,7 +5,7 @@ namespace GodotTrellis;
 /// parent toward the root. Returns the first ancestor that implements
 /// <see cref="IProvide{T}"/> or is itself T.
 /// <para>
-/// When the property type is <see cref="IEnumerable{T}"/>, collects all
+/// When the type is <see cref="IEnumerable{T}"/>, collects all
 /// matching ancestors up the chain instead of returning the first match.
 /// </para>
 /// </summary>
@@ -21,5 +21,5 @@ namespace GodotTrellis;
 /// public partial IEnumerable&lt;IBuffProvider&gt; ActiveBuffs { get; }
 /// </code>
 /// </example>
-[AttributeUsage(AttributeTargets.Property)]
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Method)]
 public sealed class FromAncestorAttribute : FromAttribute;

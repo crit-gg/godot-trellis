@@ -53,6 +53,11 @@ public sealed class DependencyResolver
 
     /// <summary>
     /// Resolves a single required dependency.
+    /// <para>
+    /// With <c>forceRefresh</c>, any cached value is ignored and the tree is
+    /// walked again. The fresh result replaces the cache entry, so later cached
+    /// reads agree with it. Test overrides still take priority.
+    /// </para>
     /// </summary>
     public T Resolve<T>(
         ResolveStrategy strategy,
@@ -60,14 +65,15 @@ public sealed class DependencyResolver
         bool deep = false,
         bool useSceneFilePath = false,
         bool cache = true,
-        bool transient = false) where T : class
+        bool transient = false,
+        bool forceRefresh = false) where T : class
     {
         EnsureSubscribed();
 
         if (TryGetOverride<T>(out var overrideValue))
             return overrideValue;
 
-        if (cache && !_dirty && TryGetCached<T>(typeof(T), transient, out var cachedValue))
+        if (cache && !forceRefresh && !_dirty && TryGetCached<T>(typeof(T), transient, out var cachedValue))
             return cachedValue;
 
         var (value, provider) = RunResolution<T>(strategy, groupName, deep, useSceneFilePath);
@@ -78,6 +84,11 @@ public sealed class DependencyResolver
 
     /// <summary>
     /// Resolves a single optional dependency. Returns <c>null</c> if not found.
+    /// <para>
+    /// With <c>forceRefresh</c>, any cached value is ignored and the tree is
+    /// walked again. The fresh result replaces the cache entry, so later cached
+    /// reads agree with it. Test overrides still take priority.
+    /// </para>
     /// </summary>
     public T? ResolveOptional<T>(
         ResolveStrategy strategy,
@@ -85,14 +96,15 @@ public sealed class DependencyResolver
         bool deep = false,
         bool useSceneFilePath = false,
         bool cache = true,
-        bool transient = false) where T : class
+        bool transient = false,
+        bool forceRefresh = false) where T : class
     {
         EnsureSubscribed();
 
         if (TryGetOverride<T>(out var overrideValue))
             return overrideValue;
 
-        if (cache && !_dirty && TryGetCached<T>(typeof(T), transient, out var cachedValue))
+        if (cache && !forceRefresh && !_dirty && TryGetCached<T>(typeof(T), transient, out var cachedValue))
             return cachedValue;
 
         var result = TryRunResolution<T>(strategy, groupName, deep, useSceneFilePath);
@@ -110,6 +122,11 @@ public sealed class DependencyResolver
 
     /// <summary>
     /// Resolves all matching dependencies as a collection.
+    /// <para>
+    /// With <c>forceRefresh</c>, any cached collection is ignored and the tree
+    /// is walked again. The fresh result replaces the cache entry, so later
+    /// cached reads agree with it.
+    /// </para>
     /// </summary>
     public IReadOnlyList<T> ResolveAll<T>(
         ResolveStrategy strategy,
@@ -117,14 +134,15 @@ public sealed class DependencyResolver
         bool deep = false,
         bool useSceneFilePath = false,
         bool cache = true,
-        bool transient = false) where T : class
+        bool transient = false,
+        bool forceRefresh = false) where T : class
     {
         EnsureSubscribed();
 
         // Overrides not supported for collections — resolve normally.
 
         var cacheKey = typeof(IEnumerable<T>);
-        if (cache && !_dirty && _entries.TryGetValue(cacheKey, out var existing))
+        if (cache && !forceRefresh && !_dirty && _entries.TryGetValue(cacheKey, out var existing))
         {
             var cached = (ResolvedCollection<T>)existing;
             if (!transient || existing.IsCacheValid())

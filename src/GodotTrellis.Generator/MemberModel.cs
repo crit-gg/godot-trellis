@@ -1,17 +1,29 @@
 namespace GodotTrellis.Generator;
 
-/// <summary>
-/// Represents the extracted data from a single [From*] attributed partial property.
-/// </summary>
-internal sealed class PropertyModel
+/// <summary>What kind of member the implementation is emitted for.</summary>
+internal enum MemberKind
 {
-    /// <summary>The property name.</summary>
-    public string PropertyName { get; }
+    Property,
+    Method,
+}
+
+/// <summary>
+/// Represents the extracted data from a single [From*] attributed partial
+/// property or partial method.
+/// </summary>
+internal sealed class MemberModel
+{
+    /// <summary>Whether the implementation is a property or a method.</summary>
+    public MemberKind Kind { get; }
+
+    /// <summary>The property or method name.</summary>
+    public string MemberName { get; }
 
     /// <summary>
-    /// The fully qualified type name of the property, including nullable
-    /// reference type annotations. This is what the implementing partial
-    /// declaration must repeat verbatim, any difference produces CS9256.
+    /// The fully qualified property type or method return type, including
+    /// nullable reference type annotations. This is what the implementing
+    /// partial declaration must repeat verbatim, any difference produces
+    /// CS9256 for properties or CS8826 for methods.
     /// </summary>
     public string TypeName { get; }
 
@@ -24,18 +36,18 @@ internal sealed class PropertyModel
     public string ResolveTypeName { get; }
 
     /// <summary>
-    /// For collection properties (IEnumerable&lt;T&gt;), the inner type name.
-    /// Null for single-value properties.
+    /// For collection members (IEnumerable&lt;T&gt;), the inner type name.
+    /// Null for single-value members.
     /// </summary>
     public string? CollectionElementTypeName { get; }
 
-    /// <summary>Whether this is a collection (IEnumerable&lt;T&gt;) property.</summary>
+    /// <summary>Whether this is a collection (IEnumerable&lt;T&gt;) member.</summary>
     public bool IsCollection => CollectionElementTypeName is not null;
 
     /// <summary>
-    /// Whether the property is optional, derived from whether the property
-    /// type is nullable. Optional properties resolve to <c>null</c> when no
-    /// provider is found; required (non-nullable) properties throw.
+    /// Whether the dependency is optional, derived from whether the type is
+    /// nullable. Optional members resolve to <c>null</c> when no provider is
+    /// found; required (non-nullable) ones throw.
     /// </summary>
     public bool IsOptional { get; }
 
@@ -62,14 +74,27 @@ internal sealed class PropertyModel
 
     /// <summary>
     /// The modifiers written on the defining declaration, minus <c>partial</c>
-    /// (for example <c>public override</c>). Both parts of a partial property
+    /// (for example <c>public override</c>). Both parts of a partial member
     /// must carry the same <c>virtual</c>/<c>override</c>/<c>sealed</c>/<c>new</c>
     /// combination or the compiler reports CS8800.
     /// </summary>
     public string Modifiers { get; }
 
-    public PropertyModel(
-        string propertyName,
+    /// <summary>
+    /// For methods that declare the optional <c>bool</c> parameter, its name
+    /// (already escaped). The generated body forwards it as
+    /// <c>forceRefresh</c>. Null for properties and for parameterless methods.
+    /// <para>
+    /// The name has to match the defining declaration exactly, a different one
+    /// is a signature difference (CS8826). Any default value must be left off
+    /// the implementing declaration (CS1066).
+    /// </para>
+    /// </summary>
+    public string? RefreshParameterName { get; }
+
+    public MemberModel(
+        MemberKind kind,
+        string memberName,
         string typeName,
         string resolveTypeName,
         string? collectionElementTypeName,
@@ -80,9 +105,11 @@ internal sealed class PropertyModel
         bool useSceneFilePath,
         bool disableCache,
         bool transient,
-        string modifiers)
+        string modifiers,
+        string? refreshParameterName)
     {
-        PropertyName = propertyName;
+        Kind = kind;
+        MemberName = memberName;
         TypeName = typeName;
         ResolveTypeName = resolveTypeName;
         CollectionElementTypeName = collectionElementTypeName;
@@ -94,5 +121,6 @@ internal sealed class PropertyModel
         DisableCache = disableCache;
         Transient = transient;
         Modifiers = modifiers;
+        RefreshParameterName = refreshParameterName;
     }
 }

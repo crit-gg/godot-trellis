@@ -13,7 +13,7 @@ namespace GodotTrellis;
 /// itself T.
 /// </para>
 /// <para>
-/// When <see cref="UseSceneFilePath"/> is <c>true</c> and the property type
+/// When <see cref="UseSceneFilePath"/> is <c>true</c> and the type
 /// is <see cref="IEnumerable{T}"/>, collects all matching scene roots up the
 /// chain.
 /// </para>
@@ -27,7 +27,7 @@ namespace GodotTrellis;
 /// public partial IResourceLoader Loader { get; }
 /// </code>
 /// </example>
-[AttributeUsage(AttributeTargets.Property)]
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Method)]
 public sealed class FromOwnerAttribute : FromAttribute
 {
     /// <summary>

@@ -53,12 +53,12 @@ internal static class Emitter
             needsSeparator = true;
         }
 
-        foreach (var prop in model.Properties)
+        foreach (var member in model.Members)
         {
             if (needsSeparator)
                 sb.AppendLine();
 
-            EmitProperty(sb, depth, prop);
+            EmitMember(sb, depth, member);
             needsSeparator = true;
         }
 
@@ -74,44 +74,60 @@ internal static class Emitter
         return sb.ToString();
     }
 
-    private static void EmitProperty(StringBuilder sb, int depth, PropertyModel prop)
+    private static void EmitMember(StringBuilder sb, int depth, MemberModel member)
     {
-        var propertyName = EscapeIdentifier(prop.PropertyName);
-        var args = BuildArgs(prop);
+        var memberName = EscapeIdentifier(member.MemberName);
+        var args = BuildArgs(member);
 
         string call;
-        if (prop.IsCollection)
-            call = $"{ResolverPropertyName}.ResolveAll<{prop.CollectionElementTypeName}>({args})";
-        else if (prop.IsOptional)
-            call = $"{ResolverPropertyName}.ResolveOptional<{prop.ResolveTypeName}>({args})";
+        if (member.IsCollection)
+            call = $"{ResolverPropertyName}.ResolveAll<{member.CollectionElementTypeName}>({args})";
+        else if (member.IsOptional)
+            call = $"{ResolverPropertyName}.ResolveOptional<{member.ResolveTypeName}>({args})";
         else
-            call = $"{ResolverPropertyName}.Resolve<{prop.ResolveTypeName}>({args})";
+            call = $"{ResolverPropertyName}.Resolve<{member.ResolveTypeName}>({args})";
 
-        AppendLine(sb, depth, $"{prop.Modifiers} partial {prop.TypeName} {propertyName}");
+        var signature = memberName;
+
+        if (member.Kind == MemberKind.Method)
+        {
+            // The parameter name has to match the defining declaration
+            // (CS8826), and its default value must not be repeated (CS1066).
+            var parameters = member.RefreshParameterName is null
+                ? string.Empty
+                : $"bool {member.RefreshParameterName}";
+
+            signature = $"{memberName}({parameters})";
+        }
+
+        AppendLine(sb, depth, $"{member.Modifiers} partial {member.TypeName} {signature}");
         AppendLine(sb, depth + 1, $"=> {call};");
     }
 
-    private static string BuildArgs(PropertyModel prop)
+    private static string BuildArgs(MemberModel member)
     {
         var parts = new List<string>();
 
-        parts.Add($"{StrategyTypeName}.{prop.Strategy}");
+        parts.Add($"{StrategyTypeName}.{member.Strategy}");
 
-        if (prop.GroupName is not null)
-            parts.Add($"groupName: {ToStringLiteral(prop.GroupName)}");
+        if (member.GroupName is not null)
+            parts.Add($"groupName: {ToStringLiteral(member.GroupName)}");
 
-        if (prop.Deep)
+        if (member.Deep)
             parts.Add("deep: true");
 
-        if (prop.UseSceneFilePath)
+        if (member.UseSceneFilePath)
             parts.Add("useSceneFilePath: true");
 
         // DisableCache takes precedence over Transient: when caching is off
         // there is no cache entry for transient validation to act on.
-        if (prop.DisableCache)
+        if (member.DisableCache)
             parts.Add("cache: false");
-        else if (prop.Transient)
+        else if (member.Transient)
             parts.Add("transient: true");
+
+        if (member.RefreshParameterName is not null)
+            parts.Add($"forceRefresh: {member.RefreshParameterName}");
 
         return string.Join(", ", parts);
     }

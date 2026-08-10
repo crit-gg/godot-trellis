@@ -9,7 +9,7 @@ namespace GodotTrellis;
 /// </para>
 /// <para>
 /// For single-type resolution, a warning is logged if multiple nodes in the
-/// group match the requested type. When the property type is
+/// group match the requested type. When the type is
 /// <see cref="IEnumerable{T}"/>, all matching nodes are collected without warning.
 /// </para>
 /// </summary>
@@ -22,7 +22,7 @@ namespace GodotTrellis;
 /// public partial IEnumerable&lt;ITooltipProvider&gt; Tooltips { get; }
 /// </code>
 /// </example>
-[AttributeUsage(AttributeTargets.Property)]
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Method)]
 public sealed class FromGroupAttribute(string groupName) : FromAttribute
 {
     /// <summary>

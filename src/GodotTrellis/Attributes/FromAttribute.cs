@@ -7,19 +7,26 @@ namespace GodotTrellis;
 /// <see cref="FromGroupAttribute"/>, <see cref="FromChildAttribute"/>, or
 /// <see cref="FromSiblingAttribute"/>.
 /// <para>
+/// Can be applied to a partial property or to a partial method. A method must
+/// be non-generic, return the dependency type, and declare either no
+/// parameters or a single <c>bool</c> parameter. That parameter forces a fresh
+/// tree walk when <c>true</c>, bypassing (and then refreshing) the cache.
+/// </para>
+/// <para>
 /// Whether a dependency is required or optional is determined by the
-/// property's nullability. A non-nullable type (e.g. <c>ILogger</c>) is
-/// required and throws <see cref="DependencyNotFoundException"/> when no
-/// provider is found; a nullable type (e.g. <c>ILogger?</c>) is optional and
-/// returns <c>null</c> instead.
+/// nullability of the property type or method return type. A non-nullable type
+/// (e.g. <c>ILogger</c>) is required and throws
+/// <see cref="DependencyNotFoundException"/> when no provider is found; a
+/// nullable type (e.g. <c>ILogger?</c>) is optional and returns <c>null</c>
+/// instead.
 /// </para>
 /// </summary>
-[AttributeUsage(AttributeTargets.Property)]
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Method)]
 public abstract class FromAttribute : Attribute
 {
     /// <summary>
     /// If <c>true</c>, the resolved value is never cached, the dependency is
-    /// re-resolved on every property access. Defaults to <c>false</c>.
+    /// re-resolved on every access. Defaults to <c>false</c>.
     /// <para>
     /// Takes precedence over <see cref="Transient"/> when both are set.
     /// </para>

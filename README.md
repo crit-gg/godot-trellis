@@ -27,7 +27,7 @@ No `_Ready` setup. No `_Notification` override. Properties resolve lazily on fir
 
 ## Features
 
-- Zero boilerplate. Declare a partial property, get a resolved dependency.
+- Zero boilerplate. Declare a partial property or method, get a resolved dependency.
 - Multiple resolution strategies: ancestors, scene owner, groups, children, siblings.
 - Lazy resolution. First access walks the tree, subsequent accesses hit the cache.
 - Automatic invalidation. Cache clears on tree exit, re-resolves on re-entry.
@@ -176,7 +176,7 @@ public partial IAudioListener Listener { get; }
 
 ## Collections
 
-Any strategy can return multiple results. Declare the property as `IEnumerable<T>` or `IReadOnlyList<T>`:
+Any strategy can return multiple results. Declare the property (or method return type) as `IEnumerable<T>` or `IReadOnlyList<T>`:
 
 ```csharp
 [FromAncestor]
@@ -198,7 +198,7 @@ Collections collect all matches for the given strategy. No "multiple match" warn
 
 ## Optional Dependencies
 
-Whether a dependency is required or optional is determined by the property's nullability. A non-nullable type is required and throws `DependencyNotFoundException` when no provider is found. Declare the property with a nullable type to make it optional:
+Whether a dependency is required or optional is determined by the nullability of the property type (or method return type). A non-nullable type is required and throws `DependencyNotFoundException` when no provider is found. Declare it nullable to make it optional:
 
 ```csharp
 [FromAncestor]
@@ -214,7 +214,7 @@ If no provider is found, an optional property returns `null` instead of throwing
 
 ## Caching Behavior
 
-By default, every resolved dependency is cached on first access and re-used on subsequent accesses; the cache clears automatically when the node exits the tree. Two options on any `[From*]` attribute change this per-property:
+By default, every resolved dependency is cached on first access and re-used on subsequent accesses; the cache clears automatically when the node exits the tree. Two options on any `[From*]` attribute change this per-member:
 
 ```csharp
 // Never cache — re-resolves (walks the tree) on every access.
@@ -228,6 +228,58 @@ public partial ITarget? Target { get; }
 ```
 
 Both default to `false`. When `DisableCache` is `true`, `Transient` is ignored — there is no cache entry to validate.
+
+---
+
+## Methods Instead of Properties
+
+Every `[From*]` attribute also works on a **partial method**. The return type plays the role the property type does: nullable means optional, `IEnumerable<T>` means collect everything.
+
+```csharp
+public partial class Turret : Node3D
+{
+    [FromAncestor]
+    public partial ITargeting? GetTargeting();
+
+    [FromChild(Deep = true)]
+    public partial IEnumerable<IMuzzle> GetMuzzles();
+}
+```
+
+C# requires an explicit accessibility modifier on a partial method with a non-void return type, so write `public partial` (or `private partial`), not a bare `partial`.
+
+### Forcing a fresh resolution
+
+A resolution method may declare **one `bool` parameter**. When it is `true`, the cache is skipped and the tree is walked again. The name is yours to choose — only the position matters — and a default value is fine:
+
+```csharp
+public partial class Turret : Node3D
+{
+    [FromChild]
+    public partial IMuzzle? GetMuzzle(bool ignoreCache = false);
+
+    [FromChild(Deep = true)]
+    public partial IEnumerable<IMuzzle> GetMuzzles(bool ignoreCache);
+}
+
+GetMuzzle();      // cached after the first call
+GetMuzzle(true);  // walks the tree again
+GetMuzzle();      // returns what the refresh just found
+```
+
+The fresh result **replaces** the cache entry rather than bypassing it, so a plain call afterwards agrees with the refresh. That means a parameterless overload and a refreshing one can safely sit side by side on the same class:
+
+```csharp
+[FromAncestor]
+public partial IInventory? GetInventory();
+
+[FromAncestor]
+public partial IInventory? GetInventory(bool ignoreCache);
+```
+
+Test overrides still win over a forced refresh, so `GDTrellis.Override<T>(...)` keeps working the same way.
+
+Methods and properties mix freely in one class, and everything else — strategies, `Deep`, `DisableCache`, `Transient`, nested and generic classes, inheritance — behaves identically.
 
 ---
 

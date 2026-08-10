@@ -28,24 +28,24 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var fromAncestorProperties = CreateAttributedPropertyProvider(
+        var fromAncestorMembers = CreateAttributedMemberProvider(
             context, FromAncestorAttributeMetadataName);
-        var fromOwnerProperties = CreateAttributedPropertyProvider(
+        var fromOwnerMembers = CreateAttributedMemberProvider(
             context, FromOwnerAttributeMetadataName);
-        var fromGroupProperties = CreateAttributedPropertyProvider(
+        var fromGroupMembers = CreateAttributedMemberProvider(
             context, FromGroupAttributeMetadataName);
-        var fromChildProperties = CreateAttributedPropertyProvider(
+        var fromChildMembers = CreateAttributedMemberProvider(
             context, FromChildAttributeMetadataName);
-        var fromSiblingProperties = CreateAttributedPropertyProvider(
+        var fromSiblingMembers = CreateAttributedMemberProvider(
             context, FromSiblingAttributeMetadataName);
 
-        var candidateProperties = fromAncestorProperties
+        var candidateMembers = fromAncestorMembers
             .Collect()
-            .Combine(fromOwnerProperties.Collect())
-            .Combine(fromGroupProperties.Collect())
-            .Combine(fromChildProperties.Collect())
-            .Combine(fromSiblingProperties.Collect())
-            .Select(static (x, _) => MergePropertySymbols(
+            .Combine(fromOwnerMembers.Collect())
+            .Combine(fromGroupMembers.Collect())
+            .Combine(fromChildMembers.Collect())
+            .Combine(fromSiblingMembers.Collect())
+            .Select(static (x, _) => MergeMemberSymbols(
                 x.Left.Left.Left.Left,
                 x.Left.Left.Left.Right,
                 x.Left.Left.Right,
@@ -55,41 +55,41 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
         var symbols = context.CompilationProvider
             .Select(static (compilation, _) => SymbolLookup.Create(compilation));
 
-        var propertyInfos = candidateProperties
+        var memberInfos = candidateMembers
             .Combine(symbols)
-            .Select(static (x, ct) => BuildPropertyInfos(
+            .Select(static (x, ct) => BuildMemberInfos(
                 x.Left,
                 x.Right,
                 ct));
 
-        context.RegisterSourceOutput(propertyInfos, static (spc, properties) =>
+        context.RegisterSourceOutput(memberInfos, static (spc, members) =>
         {
             // Report all diagnostics first.
-            foreach (var prop in properties)
+            foreach (var member in members)
             {
-                if (prop.Diagnostics is not null)
+                if (member.Diagnostics is not null)
                 {
-                    foreach (var diag in prop.Diagnostics)
+                    foreach (var diag in member.Diagnostics)
                         spc.ReportDiagnostic(diag);
                 }
             }
 
-            // Group valid properties by class and emit source.
-            var groups = properties
-                .Where(p => !p.HasErrors)
-                .GroupBy(p => p.TypeKey, StringComparer.Ordinal);
+            // Group valid members by class and emit source.
+            var groups = members
+                .Where(m => !m.HasErrors)
+                .GroupBy(m => m.TypeKey, StringComparer.Ordinal);
 
             foreach (var group in groups)
             {
                 var first = group.First();
-                var propModels = group.Select(p => p.Property).ToList();
+                var memberModels = group.Select(m => m.Member).ToList();
 
                 var model = new ClassModel(
                     first.TypeDeclaration,
                     first.ContainingTypeDeclarations,
                     first.Namespace,
                     first.EmitResolver,
-                    propModels);
+                    memberModels);
 
                 var source = Emitter.Emit(model);
 
@@ -98,55 +98,55 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
         });
     }
 
-    private static IncrementalValuesProvider<IPropertySymbol> CreateAttributedPropertyProvider(
+    private static IncrementalValuesProvider<ISymbol> CreateAttributedMemberProvider(
         IncrementalGeneratorInitializationContext context,
         string attributeMetadataName)
     {
         return context.SyntaxProvider.ForAttributeWithMetadataName(
             fullyQualifiedMetadataName: attributeMetadataName,
-            predicate: static (node, _) => node is PropertyDeclarationSyntax,
-            transform: static (ctx, _) => (IPropertySymbol)ctx.TargetSymbol);
+            predicate: static (node, _) => node is PropertyDeclarationSyntax or MethodDeclarationSyntax,
+            transform: static (ctx, _) => ctx.TargetSymbol);
     }
 
-    private static ImmutableArray<IPropertySymbol> MergePropertySymbols(
-        ImmutableArray<IPropertySymbol> fromAncestorProperties,
-        ImmutableArray<IPropertySymbol> fromOwnerProperties,
-        ImmutableArray<IPropertySymbol> fromGroupProperties,
-        ImmutableArray<IPropertySymbol> fromChildProperties,
-        ImmutableArray<IPropertySymbol> fromSiblingProperties)
+    private static ImmutableArray<ISymbol> MergeMemberSymbols(
+        ImmutableArray<ISymbol> fromAncestorMembers,
+        ImmutableArray<ISymbol> fromOwnerMembers,
+        ImmutableArray<ISymbol> fromGroupMembers,
+        ImmutableArray<ISymbol> fromChildMembers,
+        ImmutableArray<ISymbol> fromSiblingMembers)
     {
-        var builder = ImmutableArray.CreateBuilder<IPropertySymbol>(
-            fromAncestorProperties.Length +
-            fromOwnerProperties.Length +
-            fromGroupProperties.Length +
-            fromChildProperties.Length +
-            fromSiblingProperties.Length);
+        var builder = ImmutableArray.CreateBuilder<ISymbol>(
+            fromAncestorMembers.Length +
+            fromOwnerMembers.Length +
+            fromGroupMembers.Length +
+            fromChildMembers.Length +
+            fromSiblingMembers.Length);
 
-        builder.AddRange(fromAncestorProperties);
-        builder.AddRange(fromOwnerProperties);
-        builder.AddRange(fromGroupProperties);
-        builder.AddRange(fromChildProperties);
-        builder.AddRange(fromSiblingProperties);
+        builder.AddRange(fromAncestorMembers);
+        builder.AddRange(fromOwnerMembers);
+        builder.AddRange(fromGroupMembers);
+        builder.AddRange(fromChildMembers);
+        builder.AddRange(fromSiblingMembers);
 
         return builder.ToImmutable();
     }
 
-    private static ImmutableArray<PropertyInfo> BuildPropertyInfos(
-        ImmutableArray<IPropertySymbol> propertySymbols,
+    private static ImmutableArray<MemberInfo> BuildMemberInfos(
+        ImmutableArray<ISymbol> memberSymbols,
         SymbolLookup symbols,
         CancellationToken ct)
     {
-        var seen = new HashSet<IPropertySymbol>(SymbolEqualityComparer.Default);
-        var builder = ImmutableArray.CreateBuilder<PropertyInfo>();
+        var seen = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        var builder = ImmutableArray.CreateBuilder<MemberInfo>();
 
-        foreach (var propSymbol in propertySymbols)
+        foreach (var memberSymbol in memberSymbols)
         {
             ct.ThrowIfCancellationRequested();
 
-            if (!seen.Add(propSymbol))
+            if (!seen.Add(memberSymbol))
                 continue;
 
-            var info = ExtractPropertyInfo(propSymbol, symbols, ct);
+            var info = ExtractMemberInfo(memberSymbol, symbols, ct);
             if (info is not null)
                 builder.Add(info);
         }
@@ -155,17 +155,20 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
     }
 
     /// <summary>
-    /// Semantic analysis of a candidate property.
+    /// Semantic analysis of a candidate property or method.
     /// </summary>
-    private static PropertyInfo? ExtractPropertyInfo(
-        IPropertySymbol propSymbol,
+    private static MemberInfo? ExtractMemberInfo(
+        ISymbol memberSymbol,
         SymbolLookup symbols,
         CancellationToken ct)
     {
-        var declarations = GetPropertyDeclarations(propSymbol, ct);
+        if (memberSymbol is not (IPropertySymbol or IMethodSymbol))
+            return null;
+
+        var declarations = GetMemberDeclarations(memberSymbol, ct);
         var location = declarations.Count > 0
             ? declarations[0].GetLocation()
-            : propSymbol.Locations.FirstOrDefault();
+            : memberSymbol.Locations.FirstOrDefault();
 
         if (location is null)
             return null;
@@ -173,7 +176,7 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
         // Find From* attributes.
         var fromAttributes = new List<(AttributeData attr, ResolveStrategyModel strategy)>();
 
-        foreach (var attrData in propSymbol.GetAttributes())
+        foreach (var attrData in memberSymbol.GetAttributes())
         {
             if (TryGetStrategy(attrData.AttributeClass, symbols, out var strategy))
                 fromAttributes.Add((attrData, strategy));
@@ -192,32 +195,32 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
             diagnostics.Add(Diagnostic.Create(
                 DiagnosticDescriptors.MultipleFromAttributes,
                 location,
-                propSymbol.Name));
+                memberSymbol.Name));
             hasErrors = true;
         }
 
         var (primaryAttr, primaryStrategy) = fromAttributes[0];
 
-        // GTR001: Property must be partial.
-        if (!IsPartialProperty(declarations))
+        // GTR001: Member must be partial.
+        if (!IsPartialMember(declarations))
         {
             diagnostics ??= new List<Diagnostic>();
             diagnostics.Add(Diagnostic.Create(
-                DiagnosticDescriptors.NonPartialProperty,
+                DiagnosticDescriptors.NonPartialMember,
                 location,
-                propSymbol.Name));
+                memberSymbol.Name));
             hasErrors = true;
         }
 
         // GTR002: Containing class must inherit from Godot.Node.
-        var containingType = propSymbol.ContainingType;
+        var containingType = memberSymbol.ContainingType;
         if (!InheritsFromGodotNode(containingType, symbols.GodotNode))
         {
             diagnostics ??= new List<Diagnostic>();
             diagnostics.Add(Diagnostic.Create(
                 DiagnosticDescriptors.NotANodeClass,
                 location,
-                propSymbol.Name,
+                memberSymbol.Name,
                 containingType.Name));
             hasErrors = true;
         }
@@ -236,7 +239,7 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
             diagnostics.Add(Diagnostic.Create(
                 DiagnosticDescriptors.MissingGroupName,
                 location,
-                propSymbol.Name));
+                memberSymbol.Name));
             hasErrors = true;
         }
 
@@ -252,27 +255,76 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
                 DiagnosticDescriptors.NonPartialContainingType,
                 location,
                 enclosing.Name,
-                propSymbol.Name));
+                memberSymbol.Name));
             hasErrors = true;
         }
 
-        // Type analysis. Nullability is the source of truth for optionality:
-        // a nullable property type resolves to null when no provider is found,
-        // a non-nullable type throws.
-        var propertyType = propSymbol.Type;
-        var isOptional = propertyType.NullableAnnotation == NullableAnnotation.Annotated;
+        // Kind-specific analysis: a property resolves through its type, a
+        // method through its return type plus an optional refresh parameter.
+        MemberKind kind;
+        ITypeSymbol memberType;
+        string? refreshParameterName = null;
+
+        if (memberSymbol is IPropertySymbol propSymbol)
+        {
+            kind = MemberKind.Property;
+            memberType = propSymbol.Type;
+        }
+        else
+        {
+            var methodSymbol = (IMethodSymbol)memberSymbol;
+            kind = MemberKind.Method;
+            memberType = methodSymbol.ReturnType;
+
+            // GTR007: the return type is the dependency, so void says nothing.
+            if (methodSymbol.ReturnsVoid)
+            {
+                diagnostics ??= new List<Diagnostic>();
+                diagnostics.Add(Diagnostic.Create(
+                    DiagnosticDescriptors.MethodReturnsVoid,
+                    location,
+                    memberSymbol.Name));
+                hasErrors = true;
+            }
+
+            // GTR009: the emitted call needs a concrete dependency type.
+            if (methodSymbol.IsGenericMethod)
+            {
+                diagnostics ??= new List<Diagnostic>();
+                diagnostics.Add(Diagnostic.Create(
+                    DiagnosticDescriptors.GenericMethod,
+                    location,
+                    memberSymbol.Name));
+                hasErrors = true;
+            }
+
+            // GTR008: at most one parameter, and it must be a by-value bool.
+            if (!TryGetRefreshParameter(methodSymbol, out refreshParameterName))
+            {
+                diagnostics ??= new List<Diagnostic>();
+                diagnostics.Add(Diagnostic.Create(
+                    DiagnosticDescriptors.InvalidMethodParameters,
+                    location,
+                    memberSymbol.Name));
+                hasErrors = true;
+            }
+        }
+
+        // Nullability is the source of truth for optionality: a nullable type
+        // resolves to null when no provider is found, a non-nullable one throws.
+        var isOptional = memberType.NullableAnnotation == NullableAnnotation.Annotated;
 
         // The declared type is repeated verbatim, annotations included, so the
-        // implementing declaration matches the defining one (CS9256/CS8603).
-        var typeName = propertyType.ToDisplayString(DeclaredTypeFormat);
+        // implementing declaration matches the defining one (CS9256/CS8826/CS8603).
+        var typeName = memberType.ToDisplayString(DeclaredTypeFormat);
 
         // Resolve<T>/ResolveOptional<T> are constrained to `where T : class`,
         // so the type argument must never carry the nullable annotation.
-        var resolveTypeName = NonNullableDisplayString(propertyType);
+        var resolveTypeName = NonNullableDisplayString(memberType);
 
         // Detect IEnumerable<T> / IReadOnlyList<T>.
         string? collectionElementTypeName = null;
-        if (IsCollectionType(propertyType, out var elementType))
+        if (IsCollectionType(memberType, out var elementType))
             collectionElementTypeName = NonNullableDisplayString(elementType!);
 
         // Containing class info.
@@ -280,8 +332,9 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
             ? null
             : containingType.ContainingNamespace?.ToDisplayString();
 
-        var propModel = new PropertyModel(
-            propertyName: propSymbol.Name,
+        var memberModel = new MemberModel(
+            kind: kind,
+            memberName: memberSymbol.Name,
             typeName: typeName,
             resolveTypeName: resolveTypeName,
             collectionElementTypeName: collectionElementTypeName,
@@ -292,17 +345,45 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
             useSceneFilePath: useSceneFilePath,
             disableCache: disableCache,
             transient: transient,
-            modifiers: BuildPropertyModifiers(declarations, propSymbol));
+            modifiers: BuildMemberModifiers(declarations, memberSymbol),
+            refreshParameterName: refreshParameterName);
 
-        return new PropertyInfo(
+        return new MemberInfo(
             typeKey: containingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
             typeDeclaration: BuildTypeDeclaration(containingType),
             containingTypeDeclarations: BuildContainingTypeDeclarations(containingType),
             ns: ns,
             emitResolver: !HasInheritedResolver(containingType, symbols),
-            property: propModel,
+            member: memberModel,
             diagnostics: diagnostics,
             hasErrors: hasErrors);
+    }
+
+    /// <summary>
+    /// Validates a resolution method's parameter list and, when it declares the
+    /// optional refresh flag, hands back the parameter name to forward.
+    /// </summary>
+    private static bool TryGetRefreshParameter(IMethodSymbol method, out string? parameterName)
+    {
+        parameterName = null;
+
+        if (method.Parameters.Length == 0)
+            return true;
+
+        if (method.Parameters.Length > 1)
+            return false;
+
+        var parameter = method.Parameters[0];
+
+        if (parameter.Type.SpecialType != SpecialType.System_Boolean ||
+            parameter.RefKind != RefKind.None ||
+            parameter.IsParams)
+        {
+            return false;
+        }
+
+        parameterName = Emitter.EscapeIdentifier(parameter.Name);
+        return true;
     }
 
     private static string NonNullableDisplayString(ITypeSymbol type)
@@ -316,15 +397,15 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
     /// Copies the modifiers the user wrote (minus <c>partial</c>) onto the
     /// implementing declaration. Both parts must carry the same
     /// <c>virtual</c>/<c>override</c>/<c>sealed</c>/<c>new</c> combination
-    /// (CS8800), and <c>new</c> is what silences CS0108 when the property
-    /// intentionally hides a base member.
+    /// (CS8800), and <c>new</c> is what silences CS0108 when the member
+    /// intentionally hides a base one.
     /// </summary>
-    private static string BuildPropertyModifiers(
-        List<PropertyDeclarationSyntax> declarations,
-        IPropertySymbol propSymbol)
+    private static string BuildMemberModifiers(
+        List<MemberDeclarationSyntax> declarations,
+        ISymbol memberSymbol)
     {
         if (declarations.Count == 0)
-            return AccessibilityToString(propSymbol.DeclaredAccessibility);
+            return AccessibilityToString(memberSymbol.DeclaredAccessibility);
 
         var modifiers = new List<string>();
 
@@ -335,7 +416,7 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
         }
 
         return modifiers.Count == 0
-            ? AccessibilityToString(propSymbol.DeclaredAccessibility)
+            ? AccessibilityToString(memberSymbol.DeclaredAccessibility)
             : string.Join(" ", modifiers);
     }
 
@@ -359,7 +440,7 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
             }
 
             if (definition.DeclaringSyntaxReferences.Length > 0 &&
-                DeclaresTrellisProperty(definition, symbols))
+                DeclaresTrellisMember(definition, symbols))
             {
                 return true;
             }
@@ -368,14 +449,14 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static bool DeclaresTrellisProperty(INamedTypeSymbol type, SymbolLookup symbols)
+    private static bool DeclaresTrellisMember(INamedTypeSymbol type, SymbolLookup symbols)
     {
         foreach (var member in type.GetMembers())
         {
-            if (member is not IPropertySymbol property)
+            if (member is not (IPropertySymbol or IMethodSymbol))
                 continue;
 
-            foreach (var attrData in property.GetAttributes())
+            foreach (var attrData in member.GetAttributes())
             {
                 if (TryGetStrategy(attrData.AttributeClass, symbols, out _))
                     return true;
@@ -460,25 +541,27 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
         return builder.ToString();
     }
 
-    private static List<PropertyDeclarationSyntax> GetPropertyDeclarations(
-        IPropertySymbol propertySymbol,
+    private static List<MemberDeclarationSyntax> GetMemberDeclarations(
+        ISymbol memberSymbol,
         CancellationToken ct)
     {
-        var declarations = new List<PropertyDeclarationSyntax>(
-            propertySymbol.DeclaringSyntaxReferences.Length);
+        var declarations = new List<MemberDeclarationSyntax>(
+            memberSymbol.DeclaringSyntaxReferences.Length);
 
-        foreach (var syntaxRef in propertySymbol.DeclaringSyntaxReferences)
+        foreach (var syntaxRef in memberSymbol.DeclaringSyntaxReferences)
         {
             ct.ThrowIfCancellationRequested();
 
-            if (syntaxRef.GetSyntax(ct) is PropertyDeclarationSyntax declaration)
-                declarations.Add(declaration);
+            var syntax = syntaxRef.GetSyntax(ct);
+
+            if (syntax is PropertyDeclarationSyntax or MethodDeclarationSyntax)
+                declarations.Add((MemberDeclarationSyntax)syntax);
         }
 
         return declarations;
     }
 
-    private static bool IsPartialProperty(List<PropertyDeclarationSyntax> declarations)
+    private static bool IsPartialMember(List<MemberDeclarationSyntax> declarations)
     {
         foreach (var declaration in declarations)
         {
@@ -612,28 +695,28 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
     }
 
     /// <summary>
-    /// Intermediate data carrier for a single property between extraction and grouping.
+    /// Intermediate data carrier for a single member between extraction and grouping.
     /// </summary>
-    internal sealed class PropertyInfo
+    internal sealed class MemberInfo
     {
-        /// <summary>Fully qualified name of the containing type, used to group properties.</summary>
+        /// <summary>Fully qualified name of the containing type, used to group members.</summary>
         public string TypeKey { get; }
 
         public string TypeDeclaration { get; }
         public List<string> ContainingTypeDeclarations { get; }
         public string? Namespace { get; }
         public bool EmitResolver { get; }
-        public PropertyModel Property { get; }
+        public MemberModel Member { get; }
         public List<Diagnostic>? Diagnostics { get; }
         public bool HasErrors { get; }
 
-        public PropertyInfo(
+        public MemberInfo(
             string typeKey,
             string typeDeclaration,
             List<string> containingTypeDeclarations,
             string? ns,
             bool emitResolver,
-            PropertyModel property,
+            MemberModel member,
             List<Diagnostic>? diagnostics,
             bool hasErrors)
         {
@@ -642,7 +725,7 @@ public sealed class TrellisSourceGenerator : IIncrementalGenerator
             ContainingTypeDeclarations = containingTypeDeclarations;
             Namespace = ns;
             EmitResolver = emitResolver;
-            Property = property;
+            Member = member;
             Diagnostics = diagnostics;
             HasErrors = hasErrors;
         }
