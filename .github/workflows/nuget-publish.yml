@@ -59,14 +59,6 @@ jobs:
               -p:PackageVersion="$VERSION"
           done
 
-      - name: Push to NuGet.org
-        if: steps.version.outputs.commits-since-tag != '0'
-        run: |
-          dotnet nuget push ./nupkgs/*.nupkg \
-            --api-key ${{ secrets.NUGET_API_KEY }} \
-            --source https://api.nuget.org/v3/index.json \
-            --skip-duplicate
-
       - name: Push to Crit.GG
         if: steps.version.outputs.commits-since-tag != '0'
         run: |
