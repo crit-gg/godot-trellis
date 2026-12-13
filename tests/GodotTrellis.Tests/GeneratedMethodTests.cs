@@ -1,6 +1,6 @@
 using Godot;
-using twodog.fixture;
-using twodog.xunit;
+using twodog.Testing;
+using twodog.Testing.Xunit;
 
 namespace GodotTrellis.Tests;
 
@@ -8,8 +8,8 @@ namespace GodotTrellis.Tests;
 /// Generated [From*] methods behave like generated properties, plus the
 /// optional bool parameter that forces a fresh tree walk.
 /// </summary>
-[Collection("GodotHeadless")]
-public class GeneratedMethodTests(GodotHeadlessFixture godot)
+[Collection<HeadlessCollection>]
+public class GeneratedMethodTests(HeadlessFixture godot)
 {
     [Fact]
     public void ParameterlessMethod_CachesAfterTheFirstCall()

@@ -1,6 +1,6 @@
 # GodotTrellis
 
-**Lightweight, source-generated service location for Godot 4.5 and C# 14.**
+**Lightweight, source-generated service location for Godot 4.8 and C# 14.**
 
 Resolve dependencies through the scene tree using partial properties and attributes. No base classes, no `_Notification` overrides, no lifecycle takeover. Drop it into an existing project and start using it one node at a time.
 
@@ -36,7 +36,7 @@ No `_Ready` setup. No `_Notification` override. Properties resolve lazily on fir
 
 ### Requirements
 
-- **Godot 4.5** or later
+- **Godot 4.8** or later
 - **.NET 10** or later
 - **C# 14** (required for partial properties)
 

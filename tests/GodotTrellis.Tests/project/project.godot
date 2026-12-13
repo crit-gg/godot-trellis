@@ -14,7 +14,7 @@ custom_features="dotnet"
 
 config/name="GodotTrellis.Tests"
 run/main_scene="res://main.tscn"
-config/features=PackedStringArray("4.5")
+config/features=PackedStringArray("4.8")
 
 [dotnet]
 

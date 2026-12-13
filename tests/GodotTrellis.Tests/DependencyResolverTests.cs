@@ -1,11 +1,11 @@
 ﻿using Godot;
-using twodog.fixture;
-using twodog.xunit;
+using twodog.Testing;
+using twodog.Testing.Xunit;
 
 namespace GodotTrellis.Tests;
 
-[Collection("GodotHeadless")]
-public class DependencyResolverTests(GodotHeadlessFixture godot)
+[Collection<HeadlessCollection>]
+public class DependencyResolverTests(HeadlessFixture godot)
 {
     [Fact]
     public void Resolve_ReturnsOverride_WithoutSceneTreeWalk()

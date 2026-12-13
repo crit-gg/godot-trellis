@@ -10,28 +10,20 @@
 
     <!-- 2dog packages -->
     <ItemGroup>
-        <PackageReference Include="2dog.xunit" Version="4.7.1.64" />
-        <PackageReference Include="GodotSharp" Version="4.7.1" />
-        <PackageReference Include="xunit.v3.assert" Version="3.2.2" />
-        <PackageReference Include="xunit.v3.core" Version="3.2.2" />
-    </ItemGroup>
-
-    <!-- Platform-specific native library packages -->
-    <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
-        <PackageReference Include="2dog.win-x64" Version="4.7.1.64"/>
-    </ItemGroup>
-    <ItemGroup Condition="$([MSBuild]::IsOSPlatform('OSX'))">
-        <PackageReference Include="2dog.osx-arm64" Version="4.7.1.64"/>
+        <PackageReference Include="2dog.engine" Version="4.8.0.236" />
+        <PackageReference Include="2dog.xunit" Version="4.8.0.236" />
+        <PackageReference Include="xunit.v3.assert" Version="4.0.4" />
+        <PackageReference Include="xunit.v3.core" Version="4.0.4" />
     </ItemGroup>
 
     <!-- Test framework packages -->
     <ItemGroup>
-        <PackageReference Include="coverlet.collector" Version="10.0.1">
+        <PackageReference Include="coverlet.collector" Version="10.1.1">
           <PrivateAssets>all</PrivateAssets>
           <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
-        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.8.1" />
-        <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+        <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
           <PrivateAssets>all</PrivateAssets>
           <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
@@ -52,13 +44,6 @@
     <PropertyGroup>
         <GodotProjectDir>./project/</GodotProjectDir>
     </PropertyGroup>
-
-    <!-- Remove duplicate Godot.SourceGenerators that come from GodotSharp package (2dog package already embeds them) -->
-    <Target Name="RemoveDuplicateGodotAnalyzers" BeforeTargets="CoreCompile">
-        <ItemGroup>
-            <Analyzer Remove="@(Analyzer)" Condition="$([System.String]::Copy('%(Analyzer.Identity)').Contains('Godot.SourceGenerators'))" />
-        </ItemGroup>
-    </Target>
 
     <ItemGroup>
         <Compile Remove="project\**" />

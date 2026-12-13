@@ -1,6 +1,6 @@
 using Godot;
-using twodog.fixture;
-using twodog.xunit;
+using twodog.Testing;
+using twodog.Testing.Xunit;
 
 namespace GodotTrellis.Tests;
 
@@ -8,8 +8,8 @@ namespace GodotTrellis.Tests;
 /// Exercises the code the source generator actually emits, rather than calling
 /// <see cref="DependencyResolver"/> by hand.
 /// </summary>
-[Collection("GodotHeadless")]
-public class GeneratedPropertyTests(GodotHeadlessFixture godot)
+[Collection<HeadlessCollection>]
+public class GeneratedPropertyTests(HeadlessFixture godot)
 {
     [Fact]
     public void OptionalProperty_IsNull_WhenNothingProvides()
